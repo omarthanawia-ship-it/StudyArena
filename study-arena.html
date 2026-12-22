@@ -2,7 +2,6 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Study Arena</title>
-<meta name="claude:search" content="Study Arena is a dark gaming-style study competition for four players. Create and assign tasks, mark them done to earn XP, and follow a 14-day season leaderboard with streaks and badges.">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#0a1020;--card:#121b31;--line:#243353;--tx:#e8eefc;--mut:#8fa0c4;--cy:#22d3ee;--bl:#3b82f6;--gold:#fbbf24}
@@ -26,36 +25,105 @@ button{cursor:pointer;display:inline-flex;gap:6px;align-items:center;transition:
 .modal{position:fixed;inset:0;background:#030712cc;display:grid;place-items:center;padding:16px;z-index:5;overflow:auto}.modal .card{width:min(100%,440px)}.modal label{display:block;margin-bottom:8px}
 .toast{position:fixed;left:50%;translate:-50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--cy);color:#04101f;padding:10px 18px;border-radius:10px;font-weight:600;z-index:9}
 </style></head><body><div id="root"></div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.383.0/dist/umd/lucide.min.js"></script>
+
+<!-- مكتبات Firebase -->
+<script src="https://gstatic.com"></script>
+<script src="https://gstatic.com"></script>
+
 <script>
+// =========================================================================
+// ⚠️ امسح السطور اللي جوه firebaseConfig دي وحط بياناتك اللي نسختها من Firebase ⚠️
+// =========================================================================
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyAEFpTOwXFz4UWmRFFK_bMxiLR8CaWSwD4",
+  authDomain: "studyarena-2e043.firebaseapp.com",
+  databaseURL: "https://studyarena-2e043-default-rtdb.firebaseio.com",
+  projectId: "studyarena-2e043",
+  storageBucket: "studyarena-2e043.firebasestorage.app",
+  messagingSenderId: "494683515528",
+  appId: "1:494683515528:web:3af4ef5d07a8ab7dc24d3d",
+  measurementId: "G-Y8HY1WBDTT"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+// =========================================================================
+
+firebase.initializeApp(firebaseConfig);
+const rtdb = firebase.database();
+
 const h=htm.bind(React.createElement),{useState}=React;
 const DAY=864e5,XP={Easy:15,Medium:30,Hard:50},SUBJ=['Physics','Chemistry','Mathematics','Arabic','English','Other'];
 let P={},IDS=[];const MAX=4;
 const ymd=t=>new Date(t).toLocaleDateString('en-CA');
 
-/* ===== DATA LAYER: shared database when hosted on claude.ai, else this device ===== */
+/* ===== DATA LAYER: Firebase Realtime Database ===== */
 const START=Date.UTC(2026,11,21,22);
-const DB={key:'study-arena-v3',cloud:null,
- empty:()=>({players:[],tasks:[],log:[],start:START}),
- load(){try{const d=JSON.parse(localStorage.getItem(this.key));if(d&&d.tasks)return d}catch(e){}return this.empty()},
- save(d){try{localStorage.setItem(this.key,JSON.stringify(d))}catch(e){}},
- async connect(onData,onError){const db=await window.claude?.use?.('db');if(!db)return false;this.cloud=db;
-  const user=await window.claude.use('user'),uid=await user?.id();if(!uid){onError();return true}this.uid=uid;
-  const d=this.empty(),got={};
-  const watch=(name,q)=>q.onSnapshot(s=>{if(name==='meta')d.start=s.docs[0]?.data().start||START;else d[name]=s.docs.map(x=>({...x.data()}));got[name]=1;if(got.players&&got.tasks&&got.log&&got.meta)onData({...d,log:d.log.filter(l=>l.t>=d.start),tasks:d.tasks.filter(t=>d.players.some(p=>p.id===t.who)).sort((a,b)=>a.id.localeCompare(b.id))})},onError);
-  watch('players',db.collection('players'));watch('meta',db.collection('meta'));watch('tasks',db.collection('tasks'));watch('log',db.collection('log').orderBy('t','desc').limit(40));return true},
- async sync(a,b){const db=this.cloud,w=[];
-  b.players.forEach(p=>{if(!a.players.includes(p))w.push(db.doc('players/'+p.id).set(p))});
-  if(a.start!==b.start)w.push(db.doc('meta/season').set({start:b.start}));
-  b.tasks.forEach(t=>{if(!a.tasks.includes(t))w.push(db.doc('tasks/'+t.id).set(t))});
-  a.tasks.forEach(t=>{if(!b.tasks.some(x=>x.id===t.id))w.push(db.doc('tasks/'+t.id).delete())});
-  b.log.forEach(l=>{if(!a.log.includes(l))w.push(db.doc('log/l'+l.t+Math.random().toString(36).slice(2,7)).set(l))});
-  await Promise.all(w)}};
+const DB={
+  key:'study-arena-uid',
+  uid: null,
+  empty:()=>({players:[],tasks:[],log:[],start:START}),
+  getUid(){
+    let id = localStorage.getItem(this.key);
+    if(!id){
+      id = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+      localStorage.setItem(this.key, id);
+    }
+    this.uid = id;
+    return id;
+  },
+  async connect(onData, onError){
+    try {
+      this.getUid();
+      const rootRef = rtdb.ref('studyArena');
+      rootRef.on('value', snap => {
+        const val = snap.val() || {};
+        const players = val.players ? Object.values(val.players) : [];
+        const tasks = val.tasks ? Object.values(val.tasks) : [];
+        const log = val.log ? Object.values(val.log).sort((a,b)=>b.t-a.t).slice(0,40) : [];
+        const start = val.start || START;
+        onData({
+          players,
+          start,
+          log: log.filter(l => l.t >= start),
+          tasks: tasks.filter(t => players.some(p => p.id === t.who)).sort((a,b) => a.id.localeCompare(b.id))
+        });
+      }, err => { console.error(err); onError(); });
+      return true;
+    } catch(e) {
+      console.error(e);
+      onError();
+      return false;
+    }
+  },
+  async sync(a, b){
+    const updates = {};
+    b.players.forEach(p => { if(!a.players.includes(p)) updates['players/' + p.id] = p; });
+    if(a.start !== b.start) updates['start'] = b.start;
+    b.tasks.forEach(t => { if(!a.tasks.includes(t)) updates['tasks/' + t.id] = t; });
+    a.tasks.forEach(t => { if(!b.tasks.some(x => x.id === t.id)) updates['tasks/' + t.id] = null; });
+    b.log.forEach(l => { if(!a.log.includes(l)) updates['log/l_' + l.t + '_' + Math.random().toString(36).slice(2,6)] = l; });
+    if(Object.keys(updates).length > 0){
+      await rtdb.ref('studyArena').update(updates);
+    }
+  }
+};
 
-/* ===== RULES ===== XP is derived from approved tasks, so it can't be paid twice */
+/* ===== RULES ===== */
 const season=d=>{const i=Math.max(0,Math.floor((Date.now()-d.start)/(14*DAY)));return{n:i+1,from:d.start+i*14*DAY,to:d.start+(i+1)*14*DAY}};
 const done=(d,p,a=0,b=Infinity)=>d.tasks.filter(t=>t.who===p&&t.status==='approved'&&t.okAt>=a&&t.okAt<b);
 const sum=l=>l.reduce((s,t)=>s+XP[t.diff],0);
@@ -75,14 +143,14 @@ const Stat=({i,l,v})=>h`<div className="card"><div className="row mut"><${Icon} 
 function App(){
  const[d,setD]=useState(()=>({...DB.empty(),me:'local'})),[mode,setMode]=useState(null),[tab,setTab]=useState('Dashboard'),[form,setForm]=useState(null),[ask,setAsk]=useState(null),[toast,setToast]=useState(''),[f,setF]=useState({q:'',s:'',st:'',who:''}),[,tick]=useState(0);
  React.useEffect(()=>{const i=setInterval(()=>tick(x=>x+1),30000);return()=>clearInterval(i)},[]);
- React.useEffect(()=>{const local=()=>{setD(x=>({...DB.load(),me:x.me}));setMode('local')};
-  DB.connect(n=>{setD({...n,me:DB.uid});setMode('shared')},()=>setMode('error')).then(ok=>{if(!ok)local()}).catch(local)},[]);
- React.useEffect(()=>{if(mode==='local')DB.save(d)},[d,mode]);
+ React.useEffect(()=>{
+  DB.connect(n=>{setD({...n,me:DB.uid});setMode('shared')},()=>setMode('error'));
+ },[]);
  React.useEffect(()=>{if(toast){const i=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(i)}},[toast]);
  const me=d.me;P=Object.fromEntries(d.players.map(p=>[p.id,p.name]));IDS=d.players.map(p=>p.id);
  const S=season(d),week=Date.now()-7*DAY,board=rank(d,S.from),weekly=rank(d,week),mine=d.tasks.filter(t=>t.who===me);
  const left=S.to-Date.now(),timeLeft=`${Math.floor(left/DAY)}d ${Math.floor(left%DAY/36e5)}h left`;
- const act=(fn,msg)=>{const next=fn(d);setD(next);setToast(msg);if(mode==='shared')DB.sync(d,next).catch(()=>setToast('Could not save. Ask the owner for edit access, then reload.'))};
+ const act=(fn,msg)=>{const next=fn(d);setD(next);setToast(msg);if(mode==='shared')DB.sync(d,next).catch(()=>setToast('Could not save. Check Firebase rules.'))};
 
  const Task=t=>h`<div className="card" key=${t.id}>
   <div className="row"><b className="sp">${t.title}</b><span className="tag gold">${XP[t.diff]} XP</span></div>
@@ -91,58 +159,3 @@ function App(){
   <div className="row" style=${{marginTop:10}}>
    ${t.status!=='approved'&&t.who===me&&h`<button className="pri" onClick=${()=>act(x=>complete(x,t.id),`Done. You earned ${XP[t.diff]} XP`)}><${Icon} n="Check"/>Mark as done</button>`}
    ${t.by===me&&t.status!=='approved'&&h`<button onClick=${()=>setForm(t)}><${Icon} n="Pencil"/>Edit</button>`}
-   ${t.by===me&&t.status!=='approved'&&h`<button onClick=${()=>setAsk({m:`Delete “${t.title}”?`,y:()=>act(x=>({...x,tasks:x.tasks.filter(z=>z.id!==t.id)}),'Task deleted')})}><${Icon} n="Trash2"/>Delete</button>`}
-  </div></div>`;
-
- const Feed=h`<div className="card"><h3>Team activity</h3>${d.log.slice(0,8).map((a,i)=>h`<p key=${i}>${a.m}<br/><span className="mut">${new Date(a.t).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span></p>`)}${!d.log.length&&h`<p className="mut">No activity yet. Finish a task to start.</p>`}</div>`;
- const Board=(list,title)=>h`<div><h2>${title}</h2><div className="list">${list.map((r,i)=>h`<div key=${r.p} className=${'card'+(i===0&&r.xp?' first':'')}>
-   <div className="row"><span className=${'big'+(i<3?' gold':'')}>#${i+1}</span><b className="sp">${r.name}${r.p===me?' (you)':''}</b>${i===0&&r.xp>0&&h`<span className="gold"><${Icon} n="Crown" s=${24}/></span>`}<b>${r.xp} XP</b></div>
-   <${Bar} v=${r.xp/(list[0].xp||1)*100}/><span className="mut">${r.n} completed, ${sum(done(d,r.p))} lifetime XP, ${streak(d,r.p)}-day streak</span></div>`)}</div></div>`;
-
- let page;
- if(tab==='Dashboard'&&P[me]){const wx=sum(done(d,me,week)),queue=mine.filter(t=>t.status!=='approved');
-  page=h`<div><div className="grid">
-   <${Stat} i="Zap" l="Season XP" v=${board.find(r=>r.p===me).xp}/><${Stat} i="Trophy" l="Season rank" v=${'#'+(board.findIndex(r=>r.p===me)+1)}/>
-   <${Stat} i="CheckCircle" l="Completed" v=${mine.filter(t=>t.status==='approved').length}/><${Stat} i="Clock" l="Pending" v=${queue.length}/></div>
-  <div className="card"><h3>Your week: ${wx} of 150 XP</h3><${Bar} v=${wx/1.5}/><span className="mut">Lifetime XP: ${sum(done(d,me))}</span></div>
-  <div className="two" style=${{marginTop:14}}><div className="list"><h3>Your open tasks</h3>${queue.length?queue.map(Task):h`<div className="card mut">No open tasks. Create one with New task.</div>`}</div>${Feed}</div></div>`}
- if(tab==='Tasks'){const list=d.tasks.filter(t=>(t.title+t.desc).toLowerCase().includes(f.q.toLowerCase())&&(!f.s||t.subject===f.s)&&(!f.st||(t.status==='approved')===(f.st==='approved'))&&(f.who===''||t.who===f.who));
-  const sel=(k,all,o)=>h`<select aria-label=${all} value=${f[k]} onChange=${e=>setF({...f,[k]:e.target.value})}><option value="">${all}</option>${o.map(([v,l])=>h`<option key=${v} value=${v}>${l}</option>`)}</select>`;
-  page=h`<div><div className="grid"><input placeholder="Search tasks" value=${f.q} onChange=${e=>setF({...f,q:e.target.value})}/>${sel('s','All subjects',SUBJ.map(s=>[s,s]))}${sel('st','All statuses',[['pending','Pending'],['approved','Completed']])}${sel('who','Everyone',IDS.map(i=>[i,P[i]]))}</div>
-  <div className="list">${list.length?list.slice().reverse().map(Task):h`<div className="card mut">No tasks match. Clear the filters or create a task.</div>`}</div></div>`}
- if(tab==='Leaderboard')page=h`<div className="two" style=${{marginTop:14}}>${Board(board,'Season '+S.n)}${Board(weekly,'Last 7 days')}<div><button onClick=${()=>setAsk({m:'Restart the challenge for everyone? All tasks, XP (including lifetime), streaks and activity will be erased. This cannot be undone.',y:()=>act(x=>({...x,tasks:[],log:[],start:Date.now()}),'Challenge restarted')})}><${Icon} n="RotateCcw"/>Restart challenge</button></div></div>`;
- if(tab==='Challenges'){const total=weekly.reduce((s,r)=>s+r.n,0),hard=d.tasks.filter(t=>t.status==='approved'&&t.okAt>=week&&t.diff==='Hard').length;
-  const best=fn=>{const v=IDS.map(fn),m=Math.max(...v);return m>0?IDS.filter((_,i)=>v[i]===m).map(p=>P[p]).join(' and '):'Not claimed yet'};
-  const badges=[['Flame','Most Consistent','Most active days this season',best(p=>new Set(done(d,p,S.from).map(t=>ymd(t.doneAt))).size)],['TrendingUp','Comeback Player','Biggest XP rise on the previous 7 days',best(p=>sum(done(d,p,week))-sum(done(d,p,week-7*DAY,week)))],['Crown','Top Performer','Most season XP',best(p=>sum(done(d,p,S.from)))]];
-  const mineA=[['First win','Complete 1 task',done(d,me).length,1],['On fire','Reach a 3-day streak',streak(d,me),3],['Heavy hitter','Complete 3 hard tasks',done(d,me).filter(t=>t.diff==='Hard').length,3],['Century','Earn 100 lifetime XP',sum(done(d,me)),100]];
-  const goal=(n,v,g)=>h`<div className="card" key=${n}><b className=${v>=g?'gold':''}>${n}${v>=g?' ✓':''}</b><${Bar} v=${v/g*100}/><span className="mut">${Math.min(v,g)} of ${g}</span></div>`;
-  page=h`<div><h2 style=${{marginTop:14}}>Weekly team challenges</h2><div className="grid">${goal('Complete 10 tasks together',total,10)}${goal('Beat 4 hard tasks',hard,4)}</div>
-  <h2>Team badges</h2><div className="grid">${badges.map(([i,n,x,w])=>h`<div className="card" key=${n}><div className="gold"><${Icon} n=${i} s=${28}/></div><h3>${n}</h3><div className="mut">${x}</div><b>${w}</b></div>`)}</div>
-  <h2>Your achievements (streak: ${streak(d,me)} days)</h2><div className="grid">${mineA.map(([n,x,v,g])=>goal(n+': '+x,v,g))}</div></div>`}
-
- const saveForm=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));v.title=v.title.trim();if(!v.title)return setToast('Enter a title');
-  act(x=>form.id?patch(x,form.id,v):note({...x,tasks:[...x.tasks,{...v,id:'t'+Date.now(),by:x.me,status:'pending'}]},`${P[x.me]} assigned a ${v.subject} task to ${P[v.who]}`),form.id?'Changes saved':'Task created');setForm(null)};
- const pick=(name,label,opts,val)=>h`<label>${label}<select name=${name} defaultValue=${val}>${opts.map(([v,l])=>h`<option key=${v} value=${v}>${l}</option>`)}</select></label>`;
-
- if(mode===null)return h`<div className="wrap">Loading the arena…</div>`;
- if(mode==='error')return h`<div className="wrap">Could not load the team data. Check your access and reload the page.</div>`;
- const join=e=>{e.preventDefault();const name=new FormData(e.target).get('name').trim();if(!name)return setToast('Enter your name');if(d.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))return setToast('That name is taken');act(x=>({...x,players:[...x.players,{id:x.me,name,joined:Date.now()}]}),'Welcome, '+name)};
- if(!P[me])return h`<div className="wrap"><form className="card" style=${{maxWidth:420,margin:'40px auto'}} onSubmit=${join}><h1><${Icon} n="Swords" s=${26}/> STUDY ARENA</h1>
-  ${d.players.length>=MAX?h`<p>The team is full. ${MAX} players have already joined.</p>`:h`<p className="mut">Create your account to join. ${d.players.length} of ${MAX} players so far.</p><input name="name" aria-label="Your name" placeholder="Your name" maxLength="20" required/><p><button className="pri">Create account</button></p>`}</form>${toast&&h`<div className="toast" role="status">${toast}</div>`}</div>`;
- return h`<div className="wrap">
-  <div className="row"><h1 className="sp"><span style=${{color:'var(--cy)'}}><${Icon} n="Swords" s=${26}/></span> STUDY ARENA</h1>
-   <span className="tag gold">Season ${S.n}, ${timeLeft}</span>
-   <span className="tag">${P[me]}</span></div>
-  <div className="row" style=${{marginTop:10}}>${['Dashboard','Tasks','Leaderboard','Challenges'].map(t=>h`<button key=${t} className=${tab===t?'on':''} onClick=${()=>setTab(t)}>${t}</button>`)}<span className="sp"></span><button className="pri" onClick=${()=>setForm({})}><${Icon} n="Plus"/>New task</button></div>
-  ${page}
-  <p className="mut">${mode==='shared'?'Shared with your team, updates live.':'Saved on this device only.'}</p>
-  ${form&&h`<div className="modal"><form className="card" onSubmit=${saveForm}><h2>${form.id?'Edit task':'New task'}</h2>
-   <label>Title<input name="title" required defaultValue=${form.title}/></label>
-   ${pick('who','Assign to',IDS.map(i=>[i,P[i]]),form.who??me)}${pick('subject','Subject',SUBJ.map(s=>[s,s]),form.subject)}${pick('diff','Difficulty',Object.keys(XP).map(k=>[k,`${k} (${XP[k]} XP)`]),form.diff||'Medium')}
-   <label>Deadline<input type="date" name="due" required defaultValue=${form.due||ymd(Date.now()+DAY)}/></label>
-   <label>Description<textarea name="desc" defaultValue=${form.desc}></textarea></label>
-   <div className="row"><button className="pri">${form.id?'Save changes':'Create task'}</button><button type="button" onClick=${()=>setForm(null)}>Cancel</button></div></form></div>`}
-  ${ask&&h`<div className="modal"><div className="card"><p>${ask.m}</p><div className="row"><button className="pri" onClick=${()=>{ask.y();setAsk(null)}}>Confirm</button><button onClick=${()=>setAsk(null)}>Cancel</button></div></div></div>`}
-  ${toast&&h`<div className="toast" role="status">${toast}</div>`}</div>`}
-ReactDOM.createRoot(document.getElementById('root')).render(h`<${App}/>`);
-</script></body></html>

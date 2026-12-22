@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Study Arena</title>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://googleapis.com" rel="stylesheet">
 <style>
 :root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#0a1020;--card:#121b31;--line:#243353;--tx:#e8eefc;--mut:#8fa0c4;--cy:#22d3ee;--bl:#3b82f6;--gold:#fbbf24}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif}
@@ -25,20 +25,16 @@ button{cursor:pointer;display:inline-flex;gap:6px;align-items:center;transition:
 .modal{position:fixed;inset:0;background:#030712cc;display:grid;place-items:center;padding:16px;z-index:5;overflow:auto}.modal .card{width:min(100%,440px)}.modal label{display:block;margin-bottom:8px}
 .toast{position:fixed;left:50%;translate:-50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--cy);color:#04101f;padding:10px 18px;border-radius:10px;font-weight:600;z-index:9}
 </style></head><body><div id="root"></div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@0.383.0/dist/umd/lucide.min.js"></script>
-
-<!-- مكتبات Firebase -->
+<script src="https://cloudflare.com"></script>
+<script src="https://cloudflare.com"></script>
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
 <script src="https://gstatic.com"></script>
 <script src="https://gstatic.com"></script>
-
 <script>
-// =========================================================================
-// ⚠️ امسح السطور اللي جوه firebaseConfig دي وحط بياناتك اللي نسختها من Firebase ⚠️
-// =========================================================================
+// =====================================================================
+// 1. امسح من أول السطر الجاي ده لحد القوس المقفول وحط بياناتك من Firebase
+// =====================================================================
 // Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
 import { getAnalytics } from "firebase/analytics";
@@ -61,69 +57,20 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 const analytics = getAnalytics(app);
-// =========================================================================
+// =====================================================================
+// 2. خلاص كده متغيرش أي حاجة تانية في الكود كله!
+// =====================================================================
 
 firebase.initializeApp(firebaseConfig);
-const rtdb = firebase.database();
-
-const h=htm.bind(React.createElement),{useState}=React;
+const rtdb=firebase.database(),h=htm.bind(React.createElement),{useState}=React;
 const DAY=864e5,XP={Easy:15,Medium:30,Hard:50},SUBJ=['Physics','Chemistry','Mathematics','Arabic','English','Other'];
-let P={},IDS=[];const MAX=4;
-const ymd=t=>new Date(t).toLocaleDateString('en-CA');
+let P={},IDS=[];const MAX=4,ymd=t=>new Date(t).toLocaleDateString('en-CA'),START=Date.UTC(2026,11,21,22);
 
-/* ===== DATA LAYER: Firebase Realtime Database ===== */
-const START=Date.UTC(2026,11,21,22);
-const DB={
-  key:'study-arena-uid',
-  uid: null,
-  empty:()=>({players:[],tasks:[],log:[],start:START}),
-  getUid(){
-    let id = localStorage.getItem(this.key);
-    if(!id){
-      id = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
-      localStorage.setItem(this.key, id);
-    }
-    this.uid = id;
-    return id;
-  },
-  async connect(onData, onError){
-    try {
-      this.getUid();
-      const rootRef = rtdb.ref('studyArena');
-      rootRef.on('value', snap => {
-        const val = snap.val() || {};
-        const players = val.players ? Object.values(val.players) : [];
-        const tasks = val.tasks ? Object.values(val.tasks) : [];
-        const log = val.log ? Object.values(val.log).sort((a,b)=>b.t-a.t).slice(0,40) : [];
-        const start = val.start || START;
-        onData({
-          players,
-          start,
-          log: log.filter(l => l.t >= start),
-          tasks: tasks.filter(t => players.some(p => p.id === t.who)).sort((a,b) => a.id.localeCompare(b.id))
-        });
-      }, err => { console.error(err); onError(); });
-      return true;
-    } catch(e) {
-      console.error(e);
-      onError();
-      return false;
-    }
-  },
-  async sync(a, b){
-    const updates = {};
-    b.players.forEach(p => { if(!a.players.includes(p)) updates['players/' + p.id] = p; });
-    if(a.start !== b.start) updates['start'] = b.start;
-    b.tasks.forEach(t => { if(!a.tasks.includes(t)) updates['tasks/' + t.id] = t; });
-    a.tasks.forEach(t => { if(!b.tasks.some(x => x.id === t.id)) updates['tasks/' + t.id] = null; });
-    b.log.forEach(l => { if(!a.log.includes(l)) updates['log/l_' + l.t + '_' + Math.random().toString(36).slice(2,6)] = l; });
-    if(Object.keys(updates).length > 0){
-      await rtdb.ref('studyArena').update(updates);
-    }
-  }
-};
+const DB={key:'study-arena-uid',uid:null,empty:()=>({players:[],tasks:[],log:[],start:START}),
+ getUid(){let i=localStorage.getItem(this.key);if(!i){i='u_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);localStorage.setItem(this.key,i)}return this.uid=i},
+ async connect(onData,onError){try{this.getUid();rtdb.ref('studyArena').on('value',s=>{const v=s.val()||{},players=v.players?Object.values(v.players):[],tasks=v.tasks?Object.values(v.tasks):[],log=v.log?Object.values(v.log).sort((a,b)=>b.t-a.t).slice(0,40):[],start=v.start||START;onData({players,start,log:log.filter(l=>l.t>=start),tasks:tasks.filter(t=>players.some(p=>p.id===t.who)).sort((a,b)=>a.id.localeCompare(b.id))})},onError);return true}catch(e){onError();return false}},
+ async sync(a,b){const u={};b.players.forEach(p=>{if(!a.players.includes(p))u['players/'+p.id]=p});if(a.start!==b.start)u['start']=b.start;b.tasks.forEach(t=>{if(!a.tasks.includes(t))u['tasks/'+t.id]=t});a.tasks.forEach(t=>{if(!b.tasks.some(x=>x.id===t.id))u['tasks/'+t.id]=null});b.log.forEach(l=>{if(!a.log.includes(l))u['log/l_'+l.t+'_'+Math.random().toString(36).slice(2,6)]=l});if(Object.keys(u).length)await rtdb.ref('studyArena').update(u)}};
 
-/* ===== RULES ===== */
 const season=d=>{const i=Math.max(0,Math.floor((Date.now()-d.start)/(14*DAY)));return{n:i+1,from:d.start+i*14*DAY,to:d.start+(i+1)*14*DAY}};
 const done=(d,p,a=0,b=Infinity)=>d.tasks.filter(t=>t.who===p&&t.status==='approved'&&t.okAt>=a&&t.okAt<b);
 const sum=l=>l.reduce((s,t)=>s+XP[t.diff],0);
@@ -131,11 +78,8 @@ const rank=(d,from)=>IDS.map(p=>({p,name:P[p],xp:sum(done(d,p,from)),n:done(d,p,
 function streak(d,p){const s=new Set(d.tasks.filter(t=>t.who===p&&t.status==='approved').map(t=>ymd(t.doneAt)));let c=new Date(),k=0;if(!s.has(ymd(c)))c.setDate(c.getDate()-1);while(s.has(ymd(c))){k++;c.setDate(c.getDate()-1)}return k}
 const note=(d,...m)=>({...d,log:[...m.map(x=>({t:Date.now(),m:x})),...d.log].slice(0,40)});
 const patch=(d,id,x)=>({...d,tasks:d.tasks.map(t=>t.id===id?{...t,...x}:t)});
-function complete(d,id){const t=d.tasks.find(t=>t.id===id);if(!t||t.status==='approved'||t.who!==d.me)return d;
- const from=season(d).from,was=rank(d,from).findIndex(r=>r.p===t.who),next=patch(d,id,{status:'approved',doneAt:Date.now(),okAt:Date.now()}),is=rank(next,from).findIndex(r=>r.p===t.who);
- const m=[`${P[t.who]} completed a ${t.subject} task and earned ${XP[t.diff]} XP`];if(is<was)m.unshift(`${P[t.who]} moved up to #${is+1}`);return note(next,...m)}
+function complete(d,id){const t=d.tasks.find(t=>t.id===id);if(!t||t.status==='approved'||t.who!==d.me)return d;const from=season(d).from,was=rank(d,from).findIndex(r=>r.p===t.who),next=patch(d,id,{status:'approved',doneAt:Date.now(),okAt:Date.now()}),is=rank(next,from).findIndex(r=>r.p===t.who),m=[`${P[t.who]} completed a ${t.subject} task and earned ${XP[t.diff]} XP`];if(is<was)m.unshift(`${P[t.who]} moved up to #${is+1}`);return note(next,...m)}
 
-/* ===== UI ===== */
 function Icon({n,s=17}){const x=lucide.icons[n]||[],kids=Array.isArray(x[2])?x[2]:x;return h`<svg width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">${kids.map(([g,a],i)=>React.createElement(g,{...a,key:i}))}</svg>`}
 const Bar=({v})=>h`<div className="bar"><i style=${{width:Math.min(100,v)+'%'}}></i></div>`;
 const Stat=({i,l,v})=>h`<div className="card"><div className="row mut"><${Icon} n=${i}/>${l}</div><div className="big">${v}</div></div>`;
@@ -143,19 +87,11 @@ const Stat=({i,l,v})=>h`<div className="card"><div className="row mut"><${Icon} 
 function App(){
  const[d,setD]=useState(()=>({...DB.empty(),me:'local'})),[mode,setMode]=useState(null),[tab,setTab]=useState('Dashboard'),[form,setForm]=useState(null),[ask,setAsk]=useState(null),[toast,setToast]=useState(''),[f,setF]=useState({q:'',s:'',st:'',who:''}),[,tick]=useState(0);
  React.useEffect(()=>{const i=setInterval(()=>tick(x=>x+1),30000);return()=>clearInterval(i)},[]);
- React.useEffect(()=>{
-  DB.connect(n=>{setD({...n,me:DB.uid});setMode('shared')},()=>setMode('error'));
- },[]);
+ React.useEffect(()=>{DB.connect(n=>{setD({...n,me:DB.uid});setMode('shared')},()=>setMode('error'))},[]);
  React.useEffect(()=>{if(toast){const i=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(i)}},[toast]);
  const me=d.me;P=Object.fromEntries(d.players.map(p=>[p.id,p.name]));IDS=d.players.map(p=>p.id);
- const S=season(d),week=Date.now()-7*DAY,board=rank(d,S.from),weekly=rank(d,week),mine=d.tasks.filter(t=>t.who===me);
- const left=S.to-Date.now(),timeLeft=`${Math.floor(left/DAY)}d ${Math.floor(left%DAY/36e5)}h left`;
+ const S=season(d),week=Date.now()-7*DAY,board=rank(d,S.from),weekly=rank(d,week),mine=d.tasks.filter(t=>t.who===me),left=S.to-Date.now(),timeLeft=`${Math.floor(left/DAY)}d ${Math.floor(left%DAY/36e5)}h left`;
  const act=(fn,msg)=>{const next=fn(d);setD(next);setToast(msg);if(mode==='shared')DB.sync(d,next).catch(()=>setToast('Could not save. Check Firebase rules.'))};
 
- const Task=t=>h`<div className="card" key=${t.id}>
-  <div className="row"><b className="sp">${t.title}</b><span className="tag gold">${XP[t.diff]} XP</span></div>
-  <div className="row mut"><span className="tag">${t.subject}</span><span>${t.diff}</span><span>For ${P[t.who]}</span><span>Due ${t.due}${t.status!=='approved'&&t.due<ymd(Date.now())?' (overdue)':''}</span><span>${t.status==='approved'?'Completed':'Pending'}</span></div>
-  ${t.desc&&h`<p>${t.desc}</p>`}
-  <div className="row" style=${{marginTop:10}}>
-   ${t.status!=='approved'&&t.who===me&&h`<button className="pri" onClick=${()=>act(x=>complete(x,t.id),`Done. You earned ${XP[t.diff]} XP`)}><${Icon} n="Check"/>Mark as done</button>`}
-   ${t.by===me&&t.status!=='approved'&&h`<button onClick=${()=>setForm(t)}><${Icon} n="Pencil"/>Edit</button>`}
+ const Task=t=>h`<div className="card" key=${t.id}><div className="row"><b className="sp">${t.title}</b><span className="tag gold">${XP[t.diff]} XP</span></div><div className="row mut"><span className="tag">${t.subject}</span><span>${t.diff}</span><span>For ${P[t.who]}</span><span>Due ${t.due}${t.status!=='approved'&&t.due<ymd(Date.now())?' (overdue)':''}</span><span>${t.status==='approved'?'Completed':'Pending'}</span></div>${t.desc&&h`<p>${t.desc}</p>`}<div className="row" style=${{marginTop:10}}>${t.status!=='approved'&&t.who===me&&h`<button className="pri" onClick=${()=>act(x=>complete(x,t.id),`Done. You earned ${XP[t.diff]} XP`)}><${Icon} n="Check"/>Mark as done</button>`}${t.by===me&&t.status!=='approved'&&h`<button onClick=${()=>setForm(t)}><${Icon} n="Pencil"/>Edit</button>`}${t.by===me&&t.status!=='approved'&&h`<button onClick=${()=>setAsk({m:`Delete “${t.title}”?`,y:()=>act(x=>({...x,tasks:x.tasks.filter(z=>z.id!==t.id)}),'Task deleted')})}><${Icon} n="Trash2"/>Delete</button>`}</div></div>`;
+ const Feed=h`<div className="card"><h3>Team activity</h3>${d.log.slice(0,8).map((a,i)=>h`<p key=${i}>${a.m}<br/><span className="mut">${new Date(a.t).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</span></p>`)}${!d.log.length&&h`<p className="mut">No activity yet. Finish a task to start.</p>`}</div>`;
